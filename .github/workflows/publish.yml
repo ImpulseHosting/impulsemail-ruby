@@ -1,0 +1,38 @@
+name: Publish to RubyGems
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+      - run: ruby -Ilib test/client_test.rb
+      - name: Check credentials mode
+        id: auth_mode
+        env:
+          KEY: ${{ secrets.RUBYGEMS_API_KEY }}
+        run: |
+          if [ -n "$KEY" ]; then
+            echo "use_oidc=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "use_oidc=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Configure RubyGems OIDC Trusted Publisher
+        if: steps.auth_mode.outputs.use_oidc == 'true'
+        uses: rubygems/configure-rubygems-credentials@v1
+      - name: Build and push gem
+        env:
+          GEM_HOST_API_KEY: ${{ secrets.RUBYGEMS_API_KEY }}
+        run: |
+          gem build impulsemail.gemspec
+          gem push impulsemail-*.gem
